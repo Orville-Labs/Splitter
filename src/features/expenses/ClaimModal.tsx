@@ -75,6 +75,9 @@ export function ClaimModal({
   const claims = expense.claims
   const claimed = claimedTotal(claims)
   const remaining = round2(expense.amount - claimed)
+  const claimedUnits = claims.reduce((sum, claim) => sum + (claim.qty ?? 0), 0)
+  const remainingUnits =
+    expense.totalUnits != null ? Math.max(0, expense.totalUnits - claimedUnits) : null
   const stillOpen = remaining > 0.01
   const percent = expense.amount > 0 ? Math.min(100, (claimed / expense.amount) * 100) : 0
   const canClaim = stillOpen && members.length > 0
@@ -97,16 +100,44 @@ export function ClaimModal({
     }
     const entered = parseFloat(inputValue)
     if (!(entered > 0)) {
-      toast.error(expense!.unitPrice ? 'Enter a valid quantity.' : 'Enter a valid amount.')
+      toast.error(
+        expense!.totalUnits != null || expense!.unitPrice
+          ? 'Enter a valid quantity.'
+          : 'Enter a valid amount.',
+      )
       return
     }
 
-    const amount = expense!.unitPrice ? round2(entered * expense!.unitPrice) : round2(entered)
-    const qty = expense!.unitPrice ? entered : null
+    const usesTotalUnits = expense!.totalUnits != null
+    const usesLegacyUnitPrice = !usesTotalUnits && expense!.unitPrice != null
+    if (usesTotalUnits && !Number.isInteger(entered)) {
+      toast.error('Enter a whole number of units.')
+      return
+    }
+
+    if (usesTotalUnits && entered > (remainingUnits ?? 0)) {
+      toast.error(
+        `Only ${remainingUnits} unit${remainingUnits === 1 ? '' : 's'} remaining — enter ${remainingUnits} or fewer.`,
+      )
+      return
+    }
+
+    const amount = usesTotalUnits
+      ? entered >= (remainingUnits ?? 0)
+        ? remaining
+        : round2((expense!.amount * entered) / expense!.totalUnits!)
+      : usesLegacyUnitPrice
+        ? round2(entered * expense!.unitPrice!)
+        : round2(entered)
+    const qty = usesTotalUnits || usesLegacyUnitPrice ? entered : null
 
     if (amount > remaining + 0.009) {
-      if (expense!.unitPrice) {
-        const remainingQty = Math.max(0, remaining / expense!.unitPrice)
+      if (usesTotalUnits) {
+        toast.error(
+          `Only ${remainingUnits} unit${remainingUnits === 1 ? '' : 's'} remaining — enter ${remainingUnits} or fewer.`,
+        )
+      } else if (usesLegacyUnitPrice) {
+        const remainingQty = Math.max(0, remaining / expense!.unitPrice!)
         toast.error(
           remainingQty > 0.009
             ? `Only ${formatQty(remainingQty)} unit${remainingQty === 1 ? '' : 's'} remaining — enter ${formatQty(remainingQty)} or fewer.`
@@ -146,6 +177,7 @@ export function ClaimModal({
         <ClaimsTally
           claims={claims}
           unitPrice={expense.unitPrice}
+          totalUnits={expense.totalUnits}
           names={names}
           emptyText="No claims yet — be the first to log your share."
         />
@@ -166,7 +198,9 @@ export function ClaimModal({
           <div className="flex items-end gap-2">
             <div className="flex flex-1 flex-col gap-1.5">
               <Label htmlFor="claim-input">
-                {expense.unitPrice
+                {expense.totalUnits != null
+                  ? `${remainingUnits} unit${remainingUnits === 1 ? '' : 's'} remaining`
+                  : expense.unitPrice
                   ? `Quantity (${formatCurrency(expense.unitPrice)} each)`
                   : 'Amount'}
               </Label>
@@ -175,8 +209,8 @@ export function ClaimModal({
                 type="number"
                 inputMode="decimal"
                 min="0"
-                step={expense.unitPrice ? '1' : '0.01'}
-                placeholder={expense.unitPrice ? '0' : '0.00'}
+                step={expense.totalUnits != null || expense.unitPrice ? '1' : '0.01'}
+                placeholder={expense.totalUnits != null || expense.unitPrice ? '0' : '0.00'}
                 value={inputValue}
                 onChange={(event) => setInputValue(event.target.value)}
               />

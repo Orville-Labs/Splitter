@@ -211,7 +211,7 @@ function ExpenseRow({
             )}
           </div>
           <p className="text-muted-foreground text-xs">
-            {payerName} paid · {label} · {expense.date}
+            {payerName} paid · {expense.note ? `${label} · ` : ''}{expense.date}
           </p>
           {isClaim && !claimDone && (
             <div className="flex flex-col gap-1">

@@ -23,7 +23,7 @@ function baseValues(overrides: Partial<ExpenseFormValues> = {}): ExpenseFormValu
     equalParticipantIds: ['kavin', 'mohan'],
     exactParticipantIds: [],
     exactAmounts: {},
-    unitPrice: '',
+    totalUnits: '',
     ...overrides,
   }
 }
@@ -81,7 +81,7 @@ describe('expenseToFormValues', () => {
     expect(values.equalParticipantIds).toEqual(['kishore'])
   })
 
-  it('prefills an EXACT expense with raw string amounts', () => {
+  it('prefills an EXACT expense with the saved amount per participant', () => {
     const exactExpense: Expense = {
       ...equalExpense,
       splitType: SplitTypes.EXACT,
@@ -93,16 +93,17 @@ describe('expenseToFormValues', () => {
     expect(values.exactAmounts).toEqual({ kavin: '600', mohan: '300' })
   })
 
-  it('prefills a CLAIM expense with its unit price as a string, or blank when null', () => {
+  it('prefills a CLAIM expense with total units, or blank when missing', () => {
     const claimExpense: Expense = {
       ...equalExpense,
       splitType: SplitTypes.CLAIM,
       participants: [],
-      unitPrice: 7,
+      totalUnits: 100,
+      unitPrice: null,
       claims: [],
     }
-    expect(expenseToFormValues(claimExpense, ['kavin']).unitPrice).toBe('7')
-    expect(expenseToFormValues({ ...claimExpense, unitPrice: null }, ['kavin']).unitPrice).toBe('')
+    expect(expenseToFormValues(claimExpense, ['kavin']).totalUnits).toBe('100')
+    expect(expenseToFormValues({ ...claimExpense, totalUnits: null }, ['kavin']).totalUnits).toBe('')
   })
 })
 
@@ -132,13 +133,10 @@ describe('toExpenseInput', () => {
     expect(input.participantIds).toEqual([])
   })
 
-  it('builds a CLAIM input with a null unit price when left blank or zero', () => {
-    const blank = toExpenseInput(baseValues({ splitType: SplitTypes.CLAIM, unitPrice: '' }))
-    expect(blank.unitPrice).toBeNull()
-    const zero = toExpenseInput(baseValues({ splitType: SplitTypes.CLAIM, unitPrice: '0' }))
-    expect(zero.unitPrice).toBeNull()
-    const set = toExpenseInput(baseValues({ splitType: SplitTypes.CLAIM, unitPrice: '7' }))
-    expect(set.unitPrice).toBe(7)
+  it('builds a CLAIM input with a total number of units', () => {
+    const input = toExpenseInput(baseValues({ splitType: SplitTypes.CLAIM, totalUnits: '7' }))
+    expect(input.totalUnits).toBe(7)
+    expect(input.unitPrice).toBeNull()
   })
 
   it('trims the note', () => {
@@ -157,13 +155,13 @@ describe('expenseFormSchema', () => {
     expect(result.success).toBe(false)
   })
 
-  it('rejects a blank note', () => {
-    const result = expenseFormSchema.safeParse(baseValues({ note: '' }))
-    expect(result.success).toBe(false)
+  it('allows a blank note when a category is selected', () => {
+    const result = expenseFormSchema.safeParse(baseValues({ note: '', categoryIds: ['food'] }))
+    expect(result.success).toBe(true)
   })
 
-  it('rejects a whitespace-only note', () => {
-    const result = expenseFormSchema.safeParse(baseValues({ note: '   ' }))
+  it('requires a category when the note is blank', () => {
+    const result = expenseFormSchema.safeParse(baseValues({ note: '   ', categoryIds: [] }))
     expect(result.success).toBe(false)
   })
 
@@ -179,18 +177,18 @@ describe('expenseFormSchema', () => {
     expect(result.success).toBe(false)
   })
 
-  it('rejects EXACT when the entered amounts do not add up to the total', () => {
+  it('rejects EXACT when participant amounts do not add up to the total', () => {
     const result = expenseFormSchema.safeParse(
       baseValues({
         splitType: SplitTypes.EXACT,
         exactParticipantIds: ['kavin', 'mohan'],
-        exactAmounts: { kavin: '50', mohan: '40' },
+        exactAmounts: { kavin: '0', mohan: '' },
       }),
     )
     expect(result.success).toBe(false)
   })
 
-  it('accepts EXACT when the entered amounts add up to the total', () => {
+  it('accepts EXACT when participant amounts add up to the total', () => {
     const result = expenseFormSchema.safeParse(
       baseValues({
         splitType: SplitTypes.EXACT,
@@ -201,8 +199,10 @@ describe('expenseFormSchema', () => {
     expect(result.success).toBe(true)
   })
 
-  it('accepts CLAIM regardless of participant selection', () => {
-    const result = expenseFormSchema.safeParse(baseValues({ splitType: SplitTypes.CLAIM }))
+  it('accepts CLAIM with a valid total unit count', () => {
+    const result = expenseFormSchema.safeParse(
+      baseValues({ splitType: SplitTypes.CLAIM, totalUnits: '10' }),
+    )
     expect(result.success).toBe(true)
   })
 

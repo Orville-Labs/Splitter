@@ -57,6 +57,7 @@ export function toExpense(row: ExpenseRow, relations: ExpenseRelations): Expense
     splitData: relations.shares,
     date: row.expense_date,
     note: row.note,
+    totalUnits: row.total_units != null ? Number(row.total_units) : null,
     unitPrice: row.unit_price != null ? Number(row.unit_price) : null,
     claims: relations.claims,
   }

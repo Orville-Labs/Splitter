@@ -16,6 +16,7 @@ export interface ExpenseInput {
   payerId: string
   amount: number
   splitType: SplitType
+  totalUnits?: number | null
   unitPrice: number | null
   date: string
   note: string
@@ -113,6 +114,7 @@ export async function createExpense(spaceId: string, input: ExpenseInput): Promi
       p_payer_id: input.payerId,
       p_amount: input.amount,
       p_split_type: input.splitType,
+      p_total_units: nullable(input.totalUnits ?? null),
       p_unit_price: nullable(input.unitPrice),
       p_expense_date: input.date,
       p_note: input.note,
@@ -132,6 +134,7 @@ export async function updateExpense(expenseId: string, input: ExpenseInput): Pro
       p_payer_id: input.payerId,
       p_amount: input.amount,
       p_split_type: input.splitType,
+      p_total_units: nullable(input.totalUnits ?? null),
       p_unit_price: nullable(input.unitPrice),
       p_expense_date: input.date,
       p_note: input.note,

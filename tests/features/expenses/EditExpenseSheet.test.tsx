@@ -118,8 +118,8 @@ describe('EditExpenseSheet', () => {
     expect(screen.getByLabelText('Amount')).toHaveValue(900)
     expect(screen.getByDisplayValue('Fuel')).toBeInTheDocument()
 
-    await user.clear(screen.getByLabelText('Note'))
-    await user.type(screen.getByLabelText('Note'), 'Fuel (updated)')
+    await user.clear(screen.getByLabelText('Note (optional)'))
+    await user.type(screen.getByLabelText('Note (optional)'), 'Fuel (updated)')
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
     await waitFor(() =>
@@ -128,12 +128,12 @@ describe('EditExpenseSheet', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
-  it('locks the split editor for a CLAIM expense, leaving only the unit price', async () => {
+  it('locks the split editor for a CLAIM expense, leaving total units editable', async () => {
     renderSheet(claimExpense)
 
     expect(screen.queryByRole('button', { name: 'Equal' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Exact' })).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Unit price (optional)')).toHaveValue(7)
+    expect(screen.getByLabelText('Total units')).toHaveValue(129)
   })
 
   describe('contributions (CLAIM expenses)', () => {

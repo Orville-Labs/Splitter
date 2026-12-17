@@ -7,8 +7,8 @@ import { today } from '@/domain/dateRange'
 import { round2 } from '@/domain/money'
 
 /**
- * Every numeric input in this form (amount, exact-split amounts, unit
- * price) is backed by a plain text field, exactly like the original
+ * Every numeric input in this form (amount, exact split amounts, units)
+ * is backed by a plain text field, exactly like the original
  * app's raw DOM inputs — never `z.coerce.number()`. Coercion would force
  * the field's *type* to double as both "what the input holds" (a string,
  * always) and "what got parsed" (a number), which don't actually agree
@@ -25,19 +25,26 @@ export const expenseFormSchema = z
     payerId: z.string().min(1, 'Select who paid.'),
     categoryIds: z.array(z.string()),
     date: z.string().min(1, 'Pick a date.'),
-    // Required — it's what the expense is actually about, not decoration.
-    note: z.string().trim().min(1, 'Describe what this payment was for.'),
+    note: z.string(),
     splitType: z.enum([SplitTypes.EQUAL, SplitTypes.EXACT, SplitTypes.CLAIM]),
     /** EQUAL only: who splits the amount evenly. */
     equalParticipantIds: z.array(z.string()),
     /** EXACT only: who's in the split (amounts live in exactAmounts). */
     exactParticipantIds: z.array(z.string()),
-    /** EXACT only: member id -> raw entered amount, for every member ever shown, not just selected ones. */
+    /** EXACT only: member id -> raw amount for every member ever shown, not just selected ones. */
     exactAmounts: z.record(z.string(), z.string()),
-    /** CLAIM only: optional, blank means cash-amount claims instead of quantity-based. */
-    unitPrice: z.string(),
+    /** CLAIM only: total count of units in the purchase. */
+    totalUnits: z.string(),
   })
   .superRefine((values, ctx) => {
+    if (values.note.trim() === '' && values.categoryIds.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['categoryIds'],
+        message: 'Choose a category when no note is provided.',
+      })
+    }
+
     if (values.splitType === SplitTypes.EQUAL && values.equalParticipantIds.length === 0) {
       ctx.addIssue({
         code: 'custom',
@@ -57,23 +64,34 @@ export const expenseFormSchema = z
         const total = parseAmount(values.amount)
         const sum = round2(
           values.exactParticipantIds.reduce(
-            (sum, id) => sum + parseAmount(values.exactAmounts[id] ?? ''),
+            (amount, id) => amount + parseAmount(values.exactAmounts[id] ?? ''),
             0,
           ),
         )
         if (Math.abs(sum - total) >= 0.01) {
-          // Attached to exactParticipantIds (a plain array field), not
-          // exactAmounts (a record field) — react-hook-form types a
-          // record field's `errors` entry as per-key sub-errors, not a
-          // single FieldError, so `.message` there doesn't mean what it
-          // looks like it means. exactParticipantIds has no such
-          // ambiguity.
           ctx.addIssue({
             code: 'custom',
             path: ['exactParticipantIds'],
             message: 'Fix the split — amounts must add up to the total.',
           })
         }
+      }
+    }
+
+    if (values.splitType === SplitTypes.CLAIM) {
+      const totalUnits = parseAmount(values.totalUnits)
+      if (!Number.isInteger(totalUnits) || totalUnits <= 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['totalUnits'],
+          message: 'Enter a whole number of units.',
+        })
+      } else if (Math.round(parseAmount(values.amount) * 100) < totalUnits) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['totalUnits'],
+          message: 'The total must be at least one paisa per unit.',
+        })
       }
     }
   })
@@ -101,7 +119,7 @@ export function buildDefaultValues(memberIds: readonly string[]): ExpenseFormVal
     equalParticipantIds: [...memberIds],
     exactParticipantIds: [...memberIds],
     exactAmounts: {},
-    unitPrice: '',
+    totalUnits: '',
   }
 }
 
@@ -116,6 +134,13 @@ export function expenseToFormValues(
       exactAmounts[id] = expense.splitData[id] != null ? String(expense.splitData[id]) : ''
     }
   }
+
+  const claimedUnits = expense.claims.reduce((sum, claim) => sum + (claim.qty ?? 0), 0)
+  const totalUnits =
+    expense.totalUnits ??
+    (expense.unitPrice != null
+      ? Math.max(claimedUnits, Math.round(expense.amount / expense.unitPrice))
+      : 0)
 
   return {
     amount: String(expense.amount),
@@ -133,7 +158,7 @@ export function expenseToFormValues(
         ? pruneParticipants(expense.participants, memberIds)
         : [...memberIds],
     exactAmounts,
-    unitPrice: expense.unitPrice != null ? String(expense.unitPrice) : '',
+    totalUnits: totalUnits > 0 ? String(totalUnits) : '',
   }
 }
 
@@ -152,6 +177,7 @@ export function toExpenseInput(values: ExpenseFormValues): ExpenseInput {
     return {
       ...shared,
       splitType: SplitTypes.EQUAL,
+      totalUnits: null,
       unitPrice: null,
       participantIds: values.equalParticipantIds,
       shares: {},
@@ -166,17 +192,18 @@ export function toExpenseInput(values: ExpenseFormValues): ExpenseInput {
     return {
       ...shared,
       splitType: SplitTypes.EXACT,
+      totalUnits: null,
       unitPrice: null,
       participantIds: [],
       shares,
     }
   }
 
-  const unitPrice = parseAmount(values.unitPrice)
   return {
     ...shared,
     splitType: SplitTypes.CLAIM,
-    unitPrice: unitPrice > 0 ? unitPrice : null,
+    totalUnits: parseAmount(values.totalUnits),
+    unitPrice: null,
     participantIds: [],
     shares: {},
   }

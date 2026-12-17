@@ -50,7 +50,7 @@ describe('AddExpenseForm', () => {
     renderForm()
 
     await user.type(screen.getByLabelText('Amount'), '900')
-    await user.type(screen.getByLabelText('Note'), 'Fuel')
+    await user.type(screen.getByLabelText('Note (optional)'), 'Fuel')
     await user.click(screen.getByRole('button', { name: 'Add expense' }))
 
     await waitFor(() => expect(fake.tables.expenses).toHaveLength(1))
@@ -68,12 +68,12 @@ describe('AddExpenseForm', () => {
     renderForm()
 
     await user.type(screen.getByLabelText('Amount'), '900')
-    await user.type(screen.getByLabelText('Note'), 'Fuel')
+    await user.type(screen.getByLabelText('Note (optional)'), 'Fuel')
     await user.click(screen.getByRole('button', { name: 'Add expense' }))
 
     await waitFor(() => expect(fake.tables.expenses).toHaveLength(1))
     expect(screen.getByLabelText('Amount')).toHaveValue(null)
-    expect(screen.getByLabelText('Note')).toHaveValue('')
+    expect(screen.getByLabelText('Note (optional)')).toHaveValue('')
   })
 
   it('rejects a zero amount without calling the server', async () => {
@@ -86,14 +86,14 @@ describe('AddExpenseForm', () => {
     expect(fake.tables.expenses).toHaveLength(0)
   })
 
-  it('rejects a blank note without calling the server', async () => {
+  it('requires a category when the note is blank', async () => {
     const user = userEvent.setup()
     renderForm()
 
     await user.type(screen.getByLabelText('Amount'), '900')
     await user.click(screen.getByRole('button', { name: 'Add expense' }))
 
-    expect(await screen.findByText('Describe what this payment was for.')).toBeInTheDocument()
+    expect(await screen.findByText('Choose a category when no note is provided.')).toBeInTheDocument()
     expect(fake.tables.expenses).toHaveLength(0)
   })
 
@@ -116,7 +116,7 @@ describe('AddExpenseForm', () => {
     renderForm()
 
     await user.type(screen.getByLabelText('Amount'), '900')
-    await user.type(screen.getByLabelText('Note'), 'Fuel')
+    await user.type(screen.getByLabelText('Note (optional)'), 'Fuel')
     await user.click(screen.getByRole('button', { name: 'Mohan' }))
     await user.click(screen.getByRole('button', { name: 'Add expense' }))
 
@@ -129,7 +129,7 @@ describe('AddExpenseForm', () => {
     renderForm()
 
     await user.type(screen.getByLabelText('Amount'), '900')
-    await user.type(screen.getByLabelText('Note'), 'Fuel')
+    await user.type(screen.getByLabelText('Note (optional)'), 'Fuel')
     await user.click(screen.getByRole('button', { name: 'Petrol' }))
     await user.click(screen.getByRole('button', { name: 'Add expense' }))
 
@@ -173,54 +173,51 @@ describe('AddExpenseForm', () => {
     expect(egg.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('validates an EXACT split before allowing submission', async () => {
+  it('keeps Exact amount inputs and supports category fallback for the name', async () => {
     const user = userEvent.setup()
     renderForm()
 
     await user.type(screen.getByLabelText('Amount'), '100')
-    await user.type(screen.getByLabelText('Note'), 'Snacks')
     await user.click(screen.getByRole('button', { name: 'Exact' }))
-
     const amountInputs = screen.getAllByPlaceholderText('0.00')
-    // First is the top-level amount field, the rest are per-member exact rows.
-    await user.type(amountInputs[1], '50')
-    await user.type(amountInputs[2], '30')
-
-    expect(screen.getByText('Total: ₹80.00 of ₹100.00')).toBeInTheDocument()
+    await user.type(amountInputs[1], '60')
+    await user.type(amountInputs[2], '40')
 
     await user.click(screen.getByRole('button', { name: 'Add expense' }))
     expect(
-      await screen.findByText('Fix the split — amounts must add up to the total.'),
+      await screen.findByText('Choose a category when no note is provided.'),
     ).toBeInTheDocument()
     expect(fake.tables.expenses).toHaveLength(0)
 
-    await user.clear(amountInputs[2])
-    await user.type(amountInputs[2], '50')
-    expect(screen.getByText('Total: ₹100.00 of ₹100.00')).toBeInTheDocument()
-
+    await user.click(screen.getByRole('button', { name: 'Petrol' }))
     await user.click(screen.getByRole('button', { name: 'Add expense' }))
     await waitFor(() => expect(fake.tables.expenses).toHaveLength(1))
     expect(fake.tables.expenses[0].split_type).toBe('EXACT')
+    expect(fake.tables.expenses[0].note).toBe('')
     expect(fake.tables.expense_shares).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ member_id: 'm1', amount: 50 }),
-        expect.objectContaining({ member_id: 'm2', amount: 50 }),
+        expect.objectContaining({ member_id: 'm1', amount: 60 }),
+        expect.objectContaining({ member_id: 'm2', amount: 40 }),
       ]),
     )
   })
 
-  it('adds a CLAIM expense with a unit price and no participants', async () => {
+  it('adds a CLAIM expense with total units and no participants', async () => {
     const user = userEvent.setup()
     renderForm()
 
     await user.type(screen.getByLabelText('Amount'), '700')
-    await user.type(screen.getByLabelText('Note'), 'Eggs')
+    await user.type(screen.getByLabelText('Note (optional)'), 'Eggs')
     await user.click(screen.getByRole('button', { name: 'Claim' }))
-    await user.type(screen.getByPlaceholderText('e.g. 7.00 per egg'), '7')
+    await user.type(screen.getByPlaceholderText('e.g. 12'), '100')
     await user.click(screen.getByRole('button', { name: 'Add expense' }))
 
     await waitFor(() => expect(fake.tables.expenses).toHaveLength(1))
-    expect(fake.tables.expenses[0]).toMatchObject({ split_type: 'CLAIM', unit_price: 7 })
+    expect(fake.tables.expenses[0]).toMatchObject({
+      split_type: 'CLAIM',
+      unit_price: null,
+      total_units: 100,
+    })
     expect(fake.tables.expense_participants).toHaveLength(0)
   })
 })

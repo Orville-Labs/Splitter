@@ -20,11 +20,13 @@ import { useDeleteClaim } from './useClaimMutations'
 export function ClaimsTally({
   claims,
   unitPrice,
+  totalUnits,
   names,
   emptyText = 'No claims yet.',
 }: {
   claims: Claim[]
   unitPrice: number | null
+  totalUnits?: number | null
   names: NameLookup
   emptyText?: string
 }) {
@@ -42,7 +44,13 @@ export function ClaimsTally({
           <div key={claim.id} className="flex items-center justify-between text-sm">
             <span>
               {claimantName}
-              {unitPrice && claim.qty ? ` · ${claim.qty} × ${formatCurrency(unitPrice)}` : ''}
+              {claim.qty != null
+                ? totalUnits != null
+                  ? ` · ${claim.qty} unit${claim.qty === 1 ? '' : 's'}`
+                  : unitPrice
+                    ? ` · ${claim.qty} × ${formatCurrency(unitPrice)}`
+                    : ''
+                : ''}
             </span>
             <span className="flex items-center gap-2">
               <span className="font-medium">{formatCurrency(claim.amount)}</span>

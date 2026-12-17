@@ -201,6 +201,7 @@ export type Database = {
           payer_id: string
           space_id: string
           split_type: string
+          total_units: number | null
           unit_price: number | null
         }
         Insert: {
@@ -212,6 +213,7 @@ export type Database = {
           payer_id: string
           space_id: string
           split_type: string
+          total_units?: number | null
           unit_price?: number | null
         }
         Update: {
@@ -223,6 +225,7 @@ export type Database = {
           payer_id?: string
           space_id?: string
           split_type?: string
+          total_units?: number | null
           unit_price?: number | null
         }
         Relationships: [
@@ -387,6 +390,7 @@ export type Database = {
           p_shares: Json
           p_space_id: string
           p_split_type: string
+          p_total_units: number
           p_unit_price: number
         }
         Returns: string
@@ -406,6 +410,7 @@ export type Database = {
           p_payer_id: string
           p_shares: Json
           p_split_type: string
+          p_total_units: number
           p_unit_price: number
         }
         Returns: undefined

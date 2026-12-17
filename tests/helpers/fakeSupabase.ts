@@ -162,6 +162,7 @@ export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
     p_amount: number
     p_split_type: 'EQUAL' | 'EXACT' | 'CLAIM'
     p_unit_price: number | null
+    p_total_units: number | null
     p_expense_date: string
     p_note: string
     p_category_ids: string[] | null
@@ -224,6 +225,7 @@ export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
         amount: args.p_amount,
         split_type: args.p_split_type,
         unit_price: args.p_unit_price,
+        total_units: args.p_total_units,
         expense_date: args.p_expense_date,
         note: args.p_note ?? '',
         created_at: new Date().toISOString(),
@@ -240,6 +242,7 @@ export function createFakeSupabase(seed: Record<string, Row[]> = {}) {
           amount: args.p_amount,
           split_type: args.p_split_type,
           unit_price: args.p_unit_price,
+          total_units: args.p_total_units,
           expense_date: args.p_expense_date,
           note: args.p_note ?? '',
         })

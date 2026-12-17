@@ -81,7 +81,7 @@ export function ExpenseForm({
   const memberIds = members.map((member) => member.id)
   // An existing CLAIM expense's shares come from contributions people have
   // already logged, not a participant picker — the split mechanism is
-  // locked, only the unit price is still editable. Matches the original
+  // locked, only the total unit count is still editable. Matches the original
   // app's edit sheet exactly (it never offered a way to convert a CLAIM
   // expense to EQUAL/EXACT, or vice versa).
   const isLockedClaim = mode === 'edit' && initialExpense?.splitType === SplitTypes.CLAIM
@@ -170,10 +170,19 @@ export function ExpenseForm({
     setValue(
       'categoryIds',
       current.includes(id) ? current.filter((each) => each !== id) : [...current, id],
+      { shouldValidate: true },
     )
   }
 
   function onSubmit(values: ExpenseFormValues) {
+    if (isLockedClaim && initialExpense) {
+      const claimedUnits = initialExpense.claims.reduce((sum, claim) => sum + (claim.qty ?? 0), 0)
+      if (Number(values.totalUnits) < claimedUnits) {
+        toast.error(`Total units cannot be less than the ${claimedUnits} units already claimed.`)
+        return
+      }
+    }
+
     const input = toExpenseInput(values)
 
     if (mode === 'create') {
@@ -245,24 +254,30 @@ export function ExpenseForm({
             </>
           }
         />
+        {errors.categoryIds && (
+          <p className="text-negative text-sm">{errors.categoryIds.message}</p>
+        )}
       </div>
 
       {isLockedClaim ? (
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="expense-unit-price">Unit price (optional)</Label>
+            <Label htmlFor="expense-total-units">Total units</Label>
             <Input
-              id="expense-unit-price"
+              id="expense-total-units"
               type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.01"
-              placeholder="e.g. 7.00 per egg"
-              {...register('unitPrice')}
+              inputMode="numeric"
+              min="1"
+              step="1"
+              placeholder="e.g. 12"
+              {...register('totalUnits')}
             />
+            {errors.totalUnits && (
+              <p className="text-negative text-sm">{errors.totalUnits.message}</p>
+            )}
             <p className="text-muted-foreground text-sm">
-              This is a claim expense — new contributions are logged from the expense list, not
-              here.
+              Enter the number of units in the purchase. Contributions are logged from the expense
+              list.
             </p>
           </div>
 
@@ -276,6 +291,7 @@ export function ExpenseForm({
             <ClaimsTally
               claims={initialExpense!.claims}
               unitPrice={initialExpense!.unitPrice}
+              totalUnits={initialExpense!.totalUnits}
               names={names}
               emptyText="No contributions logged yet."
             />
@@ -346,19 +362,21 @@ export function ExpenseForm({
 
           {splitType === SplitTypes.CLAIM && (
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="expense-unit-price">Unit price (optional)</Label>
+              <Label htmlFor="expense-total-units">Total units</Label>
               <Input
-                id="expense-unit-price"
+                id="expense-total-units"
                 type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.01"
-                placeholder="e.g. 7.00 per egg"
-                {...register('unitPrice')}
+                inputMode="numeric"
+                min="1"
+                step="1"
+                placeholder="e.g. 12"
+                {...register('totalUnits')}
               />
+              {errors.totalUnits && (
+                <p className="text-negative text-sm">{errors.totalUnits.message}</p>
+              )}
               <p className="text-muted-foreground text-sm">
-                Set a unit price for quantity-based claims, or leave blank for cash amounts.
-                Roommates claim their share later.
+                Enter the number of units in the purchase. Roommates claim their quantities later.
               </p>
             </div>
           )}
@@ -372,9 +390,8 @@ export function ExpenseForm({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="expense-note">Note</Label>
+        <Label htmlFor="expense-note">Note (optional)</Label>
         <Input id="expense-note" placeholder="e.g. Dinner at Cafe Blue" {...register('note')} />
-        {errors.note && <p className="text-negative text-sm">{errors.note.message}</p>}
       </div>
 
       <div className="flex gap-2">
